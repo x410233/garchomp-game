@@ -225,7 +225,7 @@
     </div>
 
     <div id="bossBar">
-      <div class="name">❄ 冰岩怪王 ❄</div>
+      <div class="name" id="bossName">👑 BOSS 👑</div>
       <div class="track"><div id="bossFill"></div></div>
     </div>
     <div id="banner"></div>
@@ -246,6 +246,7 @@
         <span>🔥 自動噴射龍息</span>
         <span>☄️ 集滿放龍星群</span>
         <span>🍒 樹果回血</span>
+        <span>👑 隨機寶可夢 BOSS</span>
       </div>
       <button class="big-btn" id="startBtn">▶ 開始俯衝</button>
     </div>
@@ -342,7 +343,7 @@
   var score = 0, best = 0, kills = 0, combo = 0, maxCombo = 0, comboTimer = 0;
   var hearts = 3, skill = 0, elapsed = 0, shake = 0, flash = 0;
   var bullets = [], ebullets = [], enemies = [], parts = [], pickups = [], meteors = [], floats = [];
-  var spawnT = 0, bossT = 38, boss = null, bossCount = 0;
+  var spawnT = 0, bossT = 38, boss = null, bossCount = 0, lastBossId = null;
   var player = { x: 0, y: 0, tx: 0, ty: 0, vx: 0, r: 26, invuln: 0, fireT: 0, mega: 0, dead: 0 };
   var keys = {};
   var bgOff = 0, time = 0;
@@ -356,7 +357,7 @@
   var scoreVal = $("scoreVal"), comboVal = $("comboVal"), comboBox = $("comboBox"),
       heartsVal = $("heartsVal"), skillBtn = $("skillBtn"), skillFill = $("skillFill"),
       skillPct = $("skillPct"), banner = $("banner"), bossBar = $("bossBar"),
-      bossFill = $("bossFill"), megaTag = $("megaTag");
+      bossFill = $("bossFill"), bossName = $("bossName"), megaTag = $("megaTag");
 
   function mult() { return 1 + Math.min(4, Math.floor(combo / 8)); }
   function syncHud() {
@@ -650,6 +651,11 @@
   /* ---------------- Drawing: enemies / items ---------------- */
   function drawEnemy(e) {
     ctx.save(); ctx.translate(e.x, e.y);
+    if (e.type === "boss") {
+      drawBossPokemon(e);
+      ctx.restore();
+      return;
+    }
     if (e.type === "shard") {
       ctx.rotate(e.rot);
       var g = ctx.createLinearGradient(0, -22, 0, 22);
@@ -679,12 +685,10 @@
       // ice spikes on top
       ctx.fillStyle = "#aee2ff";
       tri(-12, -13, -6, -26, -2, -14); tri(-2, -16, 3, -29, 8, -15); tri(7, -14, 14, -24, 15, -10);
-    } else if (e.type === "golem" || e.type === "boss") {
-      var s = e.type === "boss" ? 2.15 : 1;
-      ctx.scale(s, s);
+    } else if (e.type === "golem") {
       if (e.flash > 0) ctx.globalAlpha = 0.75;
       // rocky ice body
-      ctx.fillStyle = e.type === "boss" ? "#5e7fa8" : "#6d8db3";
+      ctx.fillStyle = "#6d8db3";
       ctx.beginPath();
       ctx.moveTo(-26, 18); ctx.lineTo(-30, -6); ctx.lineTo(-16, -24); ctx.lineTo(4, -29);
       ctx.lineTo(22, -18); ctx.lineTo(29, 4); ctx.lineTo(22, 20); ctx.lineTo(-6, 25);
@@ -722,6 +726,363 @@
     function tri(x1, y1, x2, y2, x3, y3) {
       ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.closePath(); ctx.fill();
     }
+  }
+
+  /* ---------------- Boss pool: random Pokemon (hand-drawn, no official art) ---------------- */
+  var BOSSES = [
+    { id: "charizard", name: "噴火龍", icon: "🔥", hpMul: 1.0, pattern: "fan5", fire: 1.35, bSpeed: 235, bR: 9,
+      col: "#ff8a3c", core: "#ffe9a3", bar: "linear-gradient(90deg,#ff7a3c,#ffd94d)",
+      moveAmp: 0.30, moveSpeed: 0.55, yAmp: 18, yFrac: 0.20, tone: 150 },
+    { id: "blastoise", name: "水箭龜", icon: "💧", hpMul: 1.35, pattern: "twin", fire: 1.05, bSpeed: 255, bR: 8,
+      col: "#57b8ff", core: "#e8fbff", bar: "linear-gradient(90deg,#3d8fe0,#8fd8ff)",
+      moveAmp: 0.16, moveSpeed: 0.35, yAmp: 10, yFrac: 0.20, tone: 120 },
+    { id: "venusaur", name: "妙蛙花", icon: "🌸", hpMul: 1.3, pattern: "ring", fire: 2.05, bSpeed: 152, bR: 8,
+      col: "#7ae08a", core: "#fff0b3", bar: "linear-gradient(90deg,#3f9e6e,#ffb3d9)",
+      moveAmp: 0.12, moveSpeed: 0.3, yAmp: 8, yFrac: 0.21, tone: 105 },
+    { id: "gengar", name: "耿鬼", icon: "👻", hpMul: 0.8, pattern: "teleport", fire: 1.45, bSpeed: 290, bR: 9,
+      col: "#b07aff", core: "#f0d8ff", bar: "linear-gradient(90deg,#6b4a9e,#d8a7ff)",
+      moveAmp: 0, moveSpeed: 0, yAmp: 0, yFrac: 0.20, tone: 190 },
+    { id: "dragonite", name: "快龍", icon: "🐉", hpMul: 1.05, pattern: "aimed3", fire: 1.25, bSpeed: 242, bR: 8,
+      col: "#ffb52e", core: "#fff6d8", bar: "linear-gradient(90deg,#f09a2a,#ffe27a)",
+      moveAmp: 0.34, moveSpeed: 0.8, yAmp: 34, yFrac: 0.20, tone: 165 },
+    { id: "tyranitar", name: "班基拉斯", icon: "🪨", hpMul: 1.55, pattern: "fan7", fire: 1.7, bSpeed: 178, bR: 11,
+      col: "#c9a878", core: "#f2e4c8", bar: "linear-gradient(90deg,#5d8a4a,#c9d86a)",
+      moveAmp: 0.10, moveSpeed: 0.25, yAmp: 6, yFrac: 0.21, tone: 85 },
+    { id: "rayquaza", name: "烈空坐", icon: "🌀", hpMul: 1.15, pattern: "spiral", fire: 0.52, bSpeed: 208, bR: 8,
+      col: "#57e0a0", core: "#fff0b3", bar: "linear-gradient(90deg,#1f9e6e,#ffd94d)",
+      moveAmp: 0.36, moveSpeed: 1.0, yAmp: 40, yFrac: 0.22, tone: 210 },
+    { id: "mewtwo", name: "超夢", icon: "🔮", hpMul: 1.1, pattern: "homing", fire: 1.6, bSpeed: 198, bR: 9,
+      col: "#ff7ad9", core: "#ffe0f4", bar: "linear-gradient(90deg,#8a3ffc,#ff7ad9)",
+      moveAmp: 0.22, moveSpeed: 0.45, yAmp: 26, yFrac: 0.20, tone: 230 }
+  ];
+
+  function drawBossPokemon(e) {
+    var def = e.def, t = e.t;
+    if (e.flash > 0) ctx.globalAlpha = 0.72;
+    ctx.translate(0, Math.sin(t * 2.4) * 3);
+    // aura
+    var ag = ctx.createRadialGradient(0, 0, 8, 0, 0, 92);
+    ag.addColorStop(0, def.col + "55"); ag.addColorStop(1, def.col + "00");
+    ctx.fillStyle = ag;
+    ctx.beginPath(); ctx.arc(0, 0, 92, 0, 7); ctx.fill();
+
+    function ell(x, y, rx, ry, c, rot) {
+      ctx.fillStyle = c; ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, rot || 0, 0, 7); ctx.fill();
+    }
+    function tri(x1, y1, x2, y2, x3, y3, c) {
+      ctx.fillStyle = c; ctx.beginPath();
+      ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.closePath(); ctx.fill();
+    }
+    function poly(pts, c) {
+      ctx.fillStyle = c; ctx.beginPath();
+      ctx.moveTo(pts[0], pts[1]);
+      for (var i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+      ctx.closePath(); ctx.fill();
+    }
+    function curve(pts, c, w) {
+      ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
+      for (var i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+      ctx.stroke();
+    }
+    function angryEye(x, y, dir, iris, s) {
+      s = s || 1;
+      ell(x, y, 5.2 * s, 6 * s, "#ffffff", dir * 0.2);
+      ell(x + dir * 0.8, y - 0.5, 2.9 * s, 3.4 * s, iris);
+      ell(x + dir * 0.8 - 1, y - 1.8, 1.1 * s, 1.1 * s, "#ffffff");
+      curve([x - dir * 6 * s, y - 7.5 * s, x + dir * 5 * s, y - 4 * s], "#1c2438", 2.8 * s);
+    }
+    function fangs(x, y, w, c) {
+      tri(x - w, y, x - w + 5, y - 1, x - w + 2.5, y + 8, c || "#ffffff");
+      tri(x + w, y, x + w - 5, y - 1, x + w - 2.5, y + 8, c || "#ffffff");
+    }
+    var flap = Math.sin(t * 7) * 0.18;
+
+    if (def.id === "charizard") {
+      // wings (teal membranes)
+      [-1, 1].forEach(function (d) {
+        ctx.save(); ctx.translate(d * 22, -18); ctx.rotate(d * (0.25 + flap));
+        poly([0, 0, d * 62, -34, d * 56, 2, d * 38, -6, d * 34, 16, d * 12, 8], "#2e8f86");
+        curve([0, -2, d * 34, -20, d * 62, -34], "#e06a1e", 7);
+        tri(d * 62, -34, d * 70, -42, d * 58, -26, "#f4f7ff");
+        ctx.restore();
+      });
+      // tail with flame
+      curve([14, 34, 44, 52, 62, 44], "#f07d2a", 15);
+      var fl = 1 + Math.sin(t * 11) * 0.16;
+      ell(66, 38, 11 * fl, 17 * fl, "#ff7a3c", 0.4);
+      ell(66, 42, 6 * fl, 10 * fl, "#ffd94d", 0.4);
+      ell(66, 46, 3, 5.5, "#fff6d8", 0.4);
+      // legs + arms
+      ell(-24, 44, 13, 17, "#e06a1e", 0.3); ell(24, 44, 13, 17, "#e06a1e", -0.3);
+      tri(-34, 56, -38, 66, -28, 60, "#f4f7ff"); tri(34, 56, 38, 66, 28, 60, "#f4f7ff");
+      curve([-26, 2, -44, 18, -40, 34], "#f07d2a", 13);
+      curve([26, 2, 44, 18, 40, 34], "#f07d2a", 13);
+      tri(-44, 32, -50, 42, -38, 40, "#f4f7ff"); tri(44, 32, 50, 42, 38, 40, "#f4f7ff");
+      // body + cream belly
+      ell(0, 14, 31, 40, "#f07d2a");
+      ell(0, 22, 19, 30, "#f7e3b0");
+      curve([-15, 8, 0, 13, 15, 8], "rgba(160,100,40,.5)", 2.4);
+      curve([-16, 24, 0, 29, 16, 24], "rgba(160,100,40,.5)", 2.4);
+      curve([-13, 40, 0, 45, 13, 40], "rgba(160,100,40,.5)", 2.4);
+      // long neck + head
+      curve([0, -16, 0, -38], "#f07d2a", 24);
+      tri(-12, -58, -22, -78, -4, -66, "#e06a1e");
+      tri(12, -58, 22, -78, 4, -66, "#e06a1e");
+      ell(0, -52, 19, 17, "#f07d2a");
+      ell(0, -42, 13, 9, "#f7e3b0");
+      ell(-4, -46, 1.8, 1.8, "#7a3a10"); ell(4, -46, 1.8, 1.8, "#7a3a10");
+      curve([-10, -38, 0, -34, 10, -38], "#7a3a10", 2.6);
+      fangs(0, -37, 8);
+      angryEye(-10, -56, -1, "#1c6e7a"); angryEye(10, -56, 1, "#1c6e7a");
+    } else if (def.id === "blastoise") {
+      // shell
+      ell(0, 8, 52, 48, "#8a5a34");
+      ell(0, 8, 44, 40, "#a06a3c");
+      // cream rim segments
+      for (var i = 0; i < 10; i++) {
+        var a = i / 10 * Math.PI * 2;
+        ell(Math.cos(a) * 47, 8 + Math.sin(a) * 43, 8, 6, "#f2e4c8", a);
+      }
+      // cannons
+      [-1, 1].forEach(function (d) {
+        ctx.save(); ctx.translate(d * 38, -34); ctx.rotate(d * 0.5);
+        ctx.fillStyle = "#9aa7b8"; ctx.fillRect(-9, -26, 18, 34);
+        ctx.fillStyle = "#c3cedd"; ctx.fillRect(-9, -26, 7, 34);
+        ell(0, -27, 10, 6, "#5e6b7d");
+        ell(0, -27, 6, 3.6, "#232c3a");
+        ctx.restore();
+      });
+      // arms + feet
+      ell(-46, 26, 13, 20, "#3d7fc4", 0.4); ell(46, 26, 13, 20, "#3d7fc4", -0.4);
+      tri(-54, 42, -58, 52, -47, 47, "#f4f7ff"); tri(54, 42, 58, 52, 47, 47, "#f4f7ff");
+      ell(-26, 54, 15, 10, "#3d7fc4"); ell(26, 54, 15, 10, "#3d7fc4");
+      // plastron belly
+      ell(0, 16, 30, 36, "#f2e4c8");
+      curve([-24, -2, 0, 4, 24, -2], "rgba(140,110,70,.55)", 2.6);
+      curve([-27, 16, 0, 22, 27, 16], "rgba(140,110,70,.55)", 2.6);
+      curve([-22, 34, 0, 40, 22, 34], "rgba(140,110,70,.55)", 2.6);
+      curve([0, -14, 0, 48], "rgba(140,110,70,.4)", 2.2);
+      // head
+      tri(-16, -44, -26, -58, -8, -54, "#3d7fc4");
+      tri(16, -44, 26, -58, 8, -54, "#3d7fc4");
+      ell(0, -44, 21, 18, "#4a90d9");
+      ell(0, -33, 14, 8, "#f2e4c8");
+      curve([-11, -36, 0, -31, 11, -36], "#1e3a5e", 2.6);
+      fangs(0, -35, 9);
+      angryEye(-11, -48, -1, "#7a2a2a"); angryEye(11, -48, 1, "#7a2a2a");
+    } else if (def.id === "venusaur") {
+      // leaves
+      [-1, 1].forEach(function (d) {
+        poly([d * 8, -30, d * 58, -52, d * 66, -22, d * 34, -16], "#2e8a4a");
+        poly([d * 16, -18, d * 62, -20, d * 58, 4, d * 28, -2], "#3fa85c");
+      });
+      // flower petals
+      for (var i = 0; i < 6; i++) {
+        var pa = i / 6 * Math.PI * 2 + Math.sin(t * 1.6) * 0.05;
+        ell(Math.cos(pa) * 24, -46 + Math.sin(pa) * 17, 19, 12, i % 2 ? "#ff8ab0" : "#ff6b9a", pa);
+      }
+      ell(0, -46, 15, 12, "#ffd94d");
+      ell(-5, -49, 3, 3, "#e8a33c"); ell(5, -44, 3, 3, "#e8a33c"); ell(0, -42, 2.6, 2.6, "#e8a33c");
+      // bulky body
+      ell(0, 18, 54, 40, "#3f9e8f");
+      ell(-30, 4, 13, 9, "#2e7f74", 0.5); ell(34, 26, 15, 10, "#2e7f74", -0.4);
+      ell(22, -2, 9, 7, "#2e7f74", 0.3); ell(-38, 32, 11, 8, "#2e7f74", -0.3);
+      // legs
+      ell(-38, 50, 15, 12, "#358a7c"); ell(38, 50, 15, 12, "#358a7c");
+      tri(-46, 58, -48, 67, -39, 61, "#f4f7ff"); tri(46, 58, 48, 67, 39, 61, "#f4f7ff");
+      tri(-30, 60, -30, 69, -23, 62, "#f4f7ff"); tri(30, 60, 30, 69, 23, 62, "#f4f7ff");
+      // head merged into front
+      tri(-26, -16, -38, -34, -14, -28, "#3f9e8f");
+      tri(26, -16, 38, -34, 14, -28, "#3f9e8f");
+      ell(0, -6, 34, 26, "#46a894");
+      ell(-18, -18, 7, 5, "#2e7f74", 0.4); ell(20, -14, 6, 4.5, "#2e7f74", -0.4);
+      angryEye(-15, -12, -1, "#d92a3c", 1.15); angryEye(15, -12, 1, "#d92a3c", 1.15);
+      curve([-22, 8, 0, 16, 22, 8], "#17453e", 3.2);
+      tri(-19, 9, -13, 8, -16, 19, "#ffffff"); tri(19, 9, 13, 8, 16, 19, "#ffffff");
+      tri(-6, 13, -1, 14, -3.5, 21, "#ffffff"); tri(6, 13, 1, 14, 3.5, 21, "#ffffff");
+    } else if (def.id === "gengar") {
+      // back spikes
+      for (var i = 0; i < 7; i++) {
+        var sa = Math.PI * (0.08 + i * 0.14);
+        tri(Math.cos(sa) * -46, -Math.sin(sa) * 40, Math.cos(sa) * -62, -Math.sin(sa) * 58 - 6, Math.cos(sa) * -34, -Math.sin(sa) * 34, "#4a3370");
+      }
+      tri(-30, -34, -48, -62, -12, -46, "#4a3370");
+      tri(30, -34, 48, -62, 12, -46, "#4a3370");
+      // arms + feet
+      curve([-38, 14, -58, 26, -54, 42], "#5d418a", 15);
+      curve([38, 14, 58, 26, 54, 42], "#5d418a", 15);
+      ell(-26, 52, 16, 10, "#5d418a"); ell(26, 52, 16, 10, "#5d418a");
+      // round body
+      ell(0, 2, 50, 50, "#6b4a9e");
+      ell(0, 26, 32, 24, "#7d5ab0");
+      // red eyes
+      [-1, 1].forEach(function (d) {
+        ctx.save(); ctx.translate(d * 19, -16); ctx.rotate(d * -0.35);
+        ell(0, 0, 11, 7, "#e83a4a");
+        ell(d * 2, 0, 3.4, 4.4, "#ffffff");
+        ell(d * 2.6, 0, 1.8, 2.6, "#2a1030");
+        ctx.restore();
+      });
+      // huge grin
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.moveTo(-34, 6);
+      ctx.quadraticCurveTo(0, 44, 34, 6);
+      ctx.quadraticCurveTo(0, 20, -34, 6);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "rgba(60,30,90,.65)"; ctx.lineWidth = 2.2;
+      for (var gx = -24; gx <= 24; gx += 12) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 12 + Math.abs(gx) * -0.12);
+        ctx.lineTo(gx, 26 - Math.abs(gx) * 0.32);
+        ctx.stroke();
+      }
+    } else if (def.id === "dragonite") {
+      // small teal wings
+      [-1, 1].forEach(function (d) {
+        ctx.save(); ctx.translate(d * 24, -14); ctx.rotate(d * (0.35 + flap * 1.4));
+        poly([0, 0, d * 44, -26, d * 40, 4, d * 24, -2, d * 22, 14, d * 6, 8], "#7ac8b8");
+        curve([0, -2, d * 24, -16, d * 44, -26], "#e08a2a", 6);
+        ctx.restore();
+      });
+      // tail
+      curve([12, 38, 40, 56, 58, 50], "#f0a03c", 16);
+      tri(58, 50, 70, 44, 64, 58, "#f7e3b0");
+      // legs + arms
+      ell(-24, 46, 13, 16, "#e08a2a", 0.3); ell(24, 46, 13, 16, "#e08a2a", -0.3);
+      tri(-32, 58, -36, 68, -26, 62, "#f4f7ff"); tri(32, 58, 36, 68, 26, 62, "#f4f7ff");
+      curve([-26, 4, -42, 20, -38, 34], "#f0a03c", 12);
+      curve([26, 4, 42, 20, 38, 34], "#f0a03c", 12);
+      // pear body + segmented belly
+      ell(0, 14, 32, 42, "#f0a03c");
+      ell(0, 22, 20, 32, "#f7e3b0");
+      curve([-16, 4, 0, 9, 16, 4], "rgba(170,110,45,.55)", 2.6);
+      curve([-18, 20, 0, 25, 18, 20], "rgba(170,110,45,.55)", 2.6);
+      curve([-16, 36, 0, 41, 16, 36], "rgba(170,110,45,.55)", 2.6);
+      // head, antennae, horn
+      curve([-8, -62, -18, -80, -26, -84], "#e08a2a", 4.5);
+      curve([8, -62, 18, -80, 26, -84], "#e08a2a", 4.5);
+      ell(-27, -85, 4.5, 4.5, "#f7e3b0"); ell(27, -85, 4.5, 4.5, "#f7e3b0");
+      tri(-4, -64, 0, -80, 5, -64, "#f7e3b0");
+      ell(0, -48, 21, 19, "#f0a03c");
+      ell(0, -36, 14, 10, "#f7e3b0");
+      ell(-4.5, -40, 2, 2, "#8a5518"); ell(4.5, -40, 2, 2, "#8a5518");
+      curve([-9, -31, 0, -27.5, 9, -31], "#8a5518", 2.4);
+      tri(-8, -30.5, -4, -30, -6, -24.5, "#ffffff"); tri(8, -30.5, 4, -30, 6, -24.5, "#ffffff");
+      ell(-11, -52, 6, 7.5, "#ffffff"); ell(11, -52, 6, 7.5, "#ffffff");
+      ell(-11, -51, 3.4, 4.4, "#2a4a2a"); ell(11, -51, 3.4, 4.4, "#2a4a2a");
+      ell(-12.2, -53.5, 1.3, 1.3, "#ffffff"); ell(9.8, -53.5, 1.3, 1.3, "#ffffff");
+    } else if (def.id === "tyranitar") {
+      // tail with spikes
+      curve([26, 34, 54, 48, 68, 38], "#4a7a3c", 17);
+      tri(52, 38, 62, 24, 64, 42, "#33542a"); tri(64, 34, 76, 26, 72, 44, "#33542a");
+      // back spikes
+      tri(-34, -18, -54, -34, -30, -34, "#33542a");
+      tri(34, -18, 54, -34, 30, -34, "#33542a");
+      tri(-40, 8, -60, 2, -38, -8, "#33542a");
+      tri(40, 8, 60, 2, 38, -8, "#33542a");
+      // legs + arms
+      ell(-28, 48, 15, 15, "#4a7a3c", 0.25); ell(28, 48, 15, 15, "#4a7a3c", -0.25);
+      tri(-38, 58, -42, 69, -31, 63, "#f4f7ff"); tri(38, 58, 42, 69, 31, 63, "#f4f7ff");
+      curve([-32, 2, -50, 18, -46, 36], "#5d8a4a", 16);
+      curve([32, 2, 50, 18, 46, 36], "#5d8a4a", 16);
+      tri(-52, 34, -58, 45, -45, 43, "#f4f7ff"); tri(52, 34, 58, 45, 45, 43, "#f4f7ff");
+      // armored body + gray belly plates
+      ell(0, 14, 38, 44, "#5d8a4a");
+      ell(-30, -6, 10, 14, "#4a7a3c", 0.4); ell(30, -6, 10, 14, "#4a7a3c", -0.4);
+      for (var i = 0; i < 4; i++) {
+        ell(0, 2 + i * 14, 19 - i * 1.5, 8.5, i % 2 ? "#8a9aa8" : "#9fb2c2");
+      }
+      // head with crown spikes
+      tri(-18, -48, -30, -72, -6, -58, "#33542a");
+      tri(18, -48, 30, -72, 6, -58, "#33542a");
+      tri(-5, -56, 0, -80, 6, -56, "#33542a");
+      ell(0, -40, 25, 21, "#5d8a4a");
+      ell(0, -28, 16, 10, "#4a7a3c");
+      curve([-13, -30, 0, -24, 13, -30], "#1e3318", 3);
+      fangs(0, -29, 11);
+      tri(-5, -26, -1, -25, -3, -18, "#ffffff"); tri(5, -26, 1, -25, 3, -18, "#ffffff");
+      angryEye(-13, -44, -1, "#d92a3c", 1.05); angryEye(13, -44, 1, "#d92a3c", 1.05);
+      // chest diamond holes (signature)
+      tri(-16, -14, -11, -8, -21, -8, "#2a4422"); tri(16, -14, 21, -8, 11, -8, "#2a4422");
+    } else if (def.id === "rayquaza") {
+      // serpentine coiled body: circles along an S-curve
+      var sway = Math.sin(t * 2.2) * 6;
+      for (var i = 9; i >= 0; i--) {
+        var f = i / 9;
+        var bx = Math.sin(f * 4.4 + t * 2.2) * (30 - f * 8);
+        var by = -6 + f * 74;
+        var br = 21 - f * 9;
+        ell(bx, by, br, br * 0.92, i % 2 ? "#1f9e6e" : "#27b57e");
+        if (i % 2 === 0 && i > 0) {
+          ctx.strokeStyle = "#ffd94d"; ctx.lineWidth = 3.4;
+          ctx.beginPath(); ctx.arc(bx, by, br * 0.68, 0.4, 2.7); ctx.stroke();
+        }
+      }
+      // tail fin
+      var tx = Math.sin(4.4 + t * 2.2) * 22;
+      tri(tx, 68, tx - 16, 88, tx + 2, 80, "#e83a4a");
+      tri(tx, 68, tx + 18, 86, tx + 4, 78, "#e83a4a");
+      // small arms with claws
+      curve([-18, 22, -38, 32, -36, 46], "#1f9e6e", 11);
+      curve([18, 22, 38, 32, 36, 46], "#1f9e6e", 11);
+      tri(-42, 44, -48, 54, -36, 52, "#f4f7ff"); tri(42, 44, 48, 54, 36, 52, "#f4f7ff");
+      // head fins + horns
+      tri(-16, -34, -44, -48, -30, -20, "#e83a4a");
+      tri(16, -34, 44, -48, 30, -20, "#e83a4a");
+      curve([-10, -52, -24, -72, -34, -76], "#ffd94d", 5);
+      curve([10, -52, 24, -72, 34, -76], "#ffd94d", 5);
+      // head
+      ell(sway * 0.3, -38, 23, 21, "#27b57e");
+      ell(sway * 0.3, -24, 16, 11, "#1f9e6e");
+      // yellow ring marking on forehead
+      ctx.strokeStyle = "#ffd94d"; ctx.lineWidth = 3.6;
+      ctx.beginPath(); ctx.arc(sway * 0.3, -50, 8, 0, 7); ctx.stroke();
+      ell(sway * 0.3, -50, 2.6, 2.6, "#ffd94d");
+      // open jaw + fangs
+      ell(sway * 0.3, -20, 12, 7, "#7a1e2a");
+      tri(-11, -25, -5, -25, -8, -15, "#ffffff"); tri(11, -25, 5, -25, 8, -15, "#ffffff");
+      tri(-4, -14, 0, -14, -2, -21, "#ffffff"); tri(4, -14, 8, -14, 6, -21, "#ffffff");
+      angryEye(-13, -40, -1, "#e8a33c", 1.05); angryEye(13, -40, 1, "#e8a33c", 1.05);
+    } else if (def.id === "mewtwo") {
+      // psychic rings
+      ctx.strokeStyle = "rgba(200,140,255,.55)"; ctx.lineWidth = 2.6;
+      ctx.setLineDash([10, 8]); ctx.lineDashOffset = -t * 26;
+      ctx.beginPath(); ctx.ellipse(0, 2, 66, 58, 0, 0, 7); ctx.stroke();
+      ctx.setLineDash([]);
+      // thick purple tail
+      curve([10, 40, 46, 58, 64, 34], "#8a5ac2", 17);
+      ell(65, 30, 10, 13, "#9a6ad2", 0.5);
+      // legs (digitigrade)
+      curve([-14, 30, -26, 48, -20, 62], "#cfc8e4", 14);
+      curve([14, 30, 26, 48, 20, 62], "#cfc8e4", 14);
+      ell(-19, 65, 11, 6, "#b8aed4"); ell(19, 65, 11, 6, "#b8aed4");
+      // long arms with three bulbous fingers
+      [-1, 1].forEach(function (d) {
+        curve([d * 20, -6, d * 44, 12, d * 48, 32], "#cfc8e4", 12);
+        ell(d * 48, 38, 6, 9, "#b8aed4", d * 0.3);
+        ell(d * 39, 36, 5.4, 8.4, "#b8aed4", d * 0.7);
+        ell(d * 56, 35, 5.4, 8.4, "#b8aed4", d * -0.2);
+      });
+      // slender body + purple belly
+      ell(0, 10, 26, 38, "#d9d4e8");
+      ell(0, 22, 15, 24, "#9a6ad2");
+      curve([-17, -12, 0, -6, 17, -12], "rgba(120,105,160,.6)", 3);
+      // neck tube to head
+      curve([0, -24, 0, -40], "#cfc8e4", 15);
+      // head with two horn-ears
+      tri(-13, -56, -24, -84, -3, -66, "#d9d4e8");
+      tri(13, -56, 24, -84, 3, -66, "#d9d4e8");
+      ell(0, -52, 19, 20, "#e2ddf0");
+      ell(0, -40, 12, 9, "#cfc8e4");
+      curve([-5, -36, 0, -34, 5, -36], "#5e5480", 2.4);
+      // stern purple eyes + brow ridge
+      curve([-15, -60, 0, -55, 15, -60], "rgba(120,105,160,.75)", 3.4);
+      angryEye(-10, -52, -1, "#8a3ffc"); angryEye(10, -52, 1, "#8a3ffc");
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawPickup(p) {
@@ -791,11 +1152,55 @@
   }
   function spawnBoss() {
     bossCount++;
-    var hp = 90 + bossCount * 55;
-    boss = { type: "boss", x: W / 2, y: -90, vx: 0, vy: 0, hp: hp, maxHp: hp, r: 62, t: 0, fireT: 1.6, flash: 0, score: 2000, entered: false };
+    // random Pokemon boss, never the same one twice in a row
+    var pool = BOSSES.filter(function (b) { return b.id !== lastBossId; });
+    var def = pool[(Math.random() * pool.length) | 0];
+    lastBossId = def.id;
+    var hp = Math.round((85 + bossCount * 50) * def.hpMul);
+    boss = { type: "boss", def: def, x: W / 2, y: -100, vx: 0, vy: 0, hp: hp, maxHp: hp, r: 60, t: 0, moveT: 0,
+             fireT: 1.5, tpT: 2.4, spiral: 0, flash: 0, score: Math.round(2000 * def.hpMul) + bossCount * 250, entered: false };
     enemies.push(boss);
-    showBanner("⚠ 冰岩怪王來襲 ⚠");
-    roar(); tone(98, 0.8, "sawtooth", 0.09, 65);
+    bossName.textContent = def.icon + " BOSS " + def.name + " " + def.icon;
+    bossName.style.color = def.core;
+    bossFill.style.background = def.bar;
+    showBanner("⚠ " + def.name + "來襲 ⚠");
+    roar(); tone(def.tone, 0.8, "sawtooth", 0.09, def.tone * 0.62);
+    syncHud();
+  }
+  function bossShoot(e, x, y, angle, speed, extra) {
+    var b = { x: x, y: y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+              r: e.def.bR, col: e.def.col, core: e.def.core, shape: "orb", homing: 0 };
+    if (extra) for (var k in extra) b[k] = extra[k];
+    ebullets.push(b);
+  }
+  function bossFire(e) {
+    var def = e.def;
+    var speed = def.bSpeed + Math.min(70, (bossCount - 1) * 11);
+    var aim = Math.atan2(player.y - e.y, player.x - e.x);
+    var i, a;
+    if (def.pattern === "fan5") {           // Charizard: 5-way fire fan
+      for (i = -2; i <= 2; i++) bossShoot(e, e.x, e.y + 34, aim + i * 0.24, speed);
+    } else if (def.pattern === "fan7") {    // Tyranitar: wide slow rock fan
+      for (i = -3; i <= 3; i++) bossShoot(e, e.x, e.y + 36, aim + i * 0.27, speed, { shape: "shard" });
+    } else if (def.pattern === "twin") {    // Blastoise: twin cannons
+      bossShoot(e, e.x - 42, e.y - 52, Math.atan2(player.y - (e.y - 52), player.x - (e.x - 42)), speed);
+      bossShoot(e, e.x + 42, e.y - 52, Math.atan2(player.y - (e.y - 52), player.x - (e.x + 42)), speed);
+    } else if (def.pattern === "ring") {    // Venusaur: radial seed ring
+      var off = Math.random() * Math.PI;
+      for (i = 0; i < 12; i++) bossShoot(e, e.x, e.y - 40, off + i * Math.PI / 6, speed);
+    } else if (def.pattern === "teleport") { // Gengar: fast 3-way shadow balls
+      for (i = -1; i <= 1; i++) bossShoot(e, e.x, e.y + 30, aim + i * 0.17, speed);
+    } else if (def.pattern === "aimed3") {  // Dragonite: aimed 3-way
+      for (i = -1; i <= 1; i++) bossShoot(e, e.x, e.y + 30, aim + i * 0.21, speed);
+    } else if (def.pattern === "spiral") {  // Rayquaza: rotating spiral
+      e.spiral += 0.62;
+      bossShoot(e, e.x, e.y + 6, e.spiral, speed);
+      bossShoot(e, e.x, e.y + 6, e.spiral + Math.PI, speed);
+    } else if (def.pattern === "homing") {  // Mewtwo: two homing psychic orbs
+      bossShoot(e, e.x - 46, e.y + 34, aim - 0.35, speed, { homing: 1.55 });
+      bossShoot(e, e.x + 46, e.y + 34, aim + 0.35, speed, { homing: 1.55 });
+    }
+    tone(def.tone * 1.15, 0.22, "sawtooth", 0.045, def.tone * 0.6);
   }
   function maybeDrop(x, y, force) {
     var r = Math.random();
@@ -809,7 +1214,7 @@
     score = 0; kills = 0; combo = 0; maxCombo = 0; comboTimer = 0;
     hearts = 3; skill = 0; elapsed = 0; shake = 0; flash = 0;
     bullets = []; ebullets = []; enemies = []; parts = []; pickups = []; meteors = []; floats = [];
-    spawnT = 0.4; bossT = 38; boss = null; bossCount = 0;
+    spawnT = 0.4; bossT = 38; boss = null; bossCount = 0; lastBossId = null;
     player.x = player.tx = W / 2; player.y = player.ty = H * 0.74;
     player.vx = 0; player.invuln = 0; player.fireT = 0; player.mega = 0; player.dead = 0;
     syncHud();
@@ -874,11 +1279,12 @@
     skill = Math.min(100, skill + (e.type === "boss" ? 40 : e.type === "golem" ? 9 : 4.5));
     addFloat(e.x, e.y - 14, "+" + pts, e.type === "boss" ? "#ffd94d" : "#cfe8ff");
     burst(e.x, e.y, e.type === "boss" ? 90 : e.type === "golem" ? 42 : 20,
-      ["#bfeaff", "#57c8ff", "#ffffff", "#ffd94d"], e.type === "boss" ? 360 : 230, 0.75, 4.5);
+      e.type === "boss" ? [e.def.col, e.def.core, "#ffffff", "#ffd94d"] : ["#bfeaff", "#57c8ff", "#ffffff", "#ffd94d"],
+      e.type === "boss" ? 360 : 230, 0.75, 4.5);
     sHit();
     if (e.type === "boss") {
       boss = null; shake = Math.max(shake, 16);
-      showBanner("冰岩怪王擊碎！");
+      showBanner(e.def.icon + " " + e.def.name + "擊敗！");
       maybeDrop(e.x - 34, e.y, "mega");
       maybeDrop(e.x + 34, e.y, "berry");
       bossT = 42;
@@ -994,6 +1400,7 @@
       if (b.y < -30 || b.x < -30 || b.x > W + 30) { bullets.splice(i, 1); continue; }
       for (var j = enemies.length - 1; j >= 0; j--) {
         var e = enemies[j];
+        if (e.type === "boss" && !e.entered) continue; // no hitting it off-screen
         if (dist2(b.x, b.y, e.x, e.y) < (b.r + e.r) * (b.r + e.r)) {
           bullets.splice(i, 1);
           e.hp -= b.dmg; e.flash = 0.09;
@@ -1012,6 +1419,7 @@
       if (m.y > H + 40) { meteors.splice(i, 1); continue; }
       for (j = enemies.length - 1; j >= 0; j--) {
         e = enemies[j];
+        if (e.type === "boss" && !e.entered) continue;
         if (dist2(m.x, m.y, e.x, e.y) < (m.r + e.r) * (m.r + e.r)) {
           burst(m.x, m.y, 16, ["#ffb52e", "#ff7a3c", "#ffffff"], 240, 0.5, 4);
           if (e.type === "boss") {
@@ -1031,22 +1439,33 @@
       e = enemies[i]; e.t += dt;
       if (e.flash > 0) e.flash -= dt;
       if (e.type === "boss") {
+        var def = e.def;
+        // keep the whole sprite below the HUD / boss bar, even on short screens
+        var bossBaseY = Math.max(172, H * 0.24) + (def.yFrac - 0.20) * H;
         if (!e.entered) {
-          e.y += 95 * dt;
-          if (e.y >= H * 0.20) e.entered = true;
+          e.y += 115 * dt;
+          if (e.y >= bossBaseY) { e.entered = true; e.moveT = 0; }
+        } else if (def.pattern === "teleport") {
+          // Gengar: vanish and reappear elsewhere
+          e.tpT -= dt;
+          e.y += Math.sin(e.t * 3) * 14 * dt;
+          if (e.tpT <= 0) {
+            burst(e.x, e.y, 30, [def.col, def.core, "#ffffff"], 230, 0.5, 4);
+            e.x = 78 + Math.random() * Math.max(40, W - 156);
+            e.y = Math.max(168, H * (0.19 + Math.random() * 0.12));
+            e.tpT = Math.max(1.5, 2.4 - bossCount * 0.12);
+            burst(e.x, e.y, 30, [def.col, def.core, "#ffffff"], 230, 0.5, 4);
+            tone(520, 0.28, "sine", 0.06, 180);
+          }
         } else {
-          e.x = W / 2 + Math.sin(e.t * 0.55) * (W * 0.30);
-          e.y = H * 0.20 + Math.sin(e.t * 1.3) * 22;
+          e.moveT += dt;
+          e.x = W / 2 + Math.sin(e.moveT * def.moveSpeed * 2.2) * (W * def.moveAmp);
+          e.y = bossBaseY + Math.sin(e.moveT * def.moveSpeed * 3.4) * def.yAmp;
         }
         e.fireT -= dt;
         if (e.entered && e.fireT <= 0) {
-          e.fireT = Math.max(0.85, 1.5 - bossCount * 0.12);
-          var base = Math.atan2(player.y - e.y, player.x - e.x);
-          for (var s2 = -2; s2 <= 2; s2++) {
-            var a = base + s2 * 0.24;
-            ebullets.push({ x: e.x, y: e.y + 40, vx: Math.cos(a) * 215, vy: Math.sin(a) * 215, r: 8 });
-          }
-          tone(160, 0.25, "sawtooth", 0.05, 90);
+          e.fireT = Math.max(0.34, def.fire * (1 - Math.min(0.38, (bossCount - 1) * 0.06)));
+          bossFire(e);
         }
       } else if (e.type === "snow") {
         e.y += e.vy * dt;
@@ -1059,7 +1478,7 @@
           if (e.fireT <= 0 && e.y > 30 && e.y < player.y - 60) {
             e.fireT = 2.1 + Math.random() * 0.8;
             var aa = Math.atan2(player.y - e.y, player.x - e.x);
-            ebullets.push({ x: e.x, y: e.y + 22, vx: Math.cos(aa) * 225, vy: Math.sin(aa) * 225, r: 8 });
+            ebullets.push({ x: e.x, y: e.y + 22, vx: Math.cos(aa) * 225, vy: Math.sin(aa) * 225, r: 8, col: "#aee2ff", core: "#ffffff", shape: "shard", homing: 0 });
           }
         }
       }
@@ -1078,6 +1497,17 @@
     /* enemy bullets */
     for (i = ebullets.length - 1; i >= 0; i--) {
       var eb = ebullets[i];
+      if (eb.homing) { // Mewtwo's psychic orbs curve toward the player
+        var cur = Math.atan2(eb.vy, eb.vx);
+        var want = Math.atan2(player.y - eb.y, player.x - eb.x);
+        var turn = want - cur;
+        while (turn > Math.PI) turn -= Math.PI * 2;
+        while (turn < -Math.PI) turn += Math.PI * 2;
+        var maxTurn = eb.homing * dt;
+        cur += clamp(turn, -maxTurn, maxTurn);
+        var spd2 = Math.sqrt(eb.vx * eb.vx + eb.vy * eb.vy);
+        eb.vx = Math.cos(cur) * spd2; eb.vy = Math.sin(cur) * spd2;
+      }
       eb.x += eb.vx * dt; eb.y += eb.vy * dt;
       if (eb.x < -30 || eb.x > W + 30 || eb.y < -30 || eb.y > H + 30) { ebullets.splice(i, 1); continue; }
       if (dist2(eb.x, eb.y, player.x, player.y) < (eb.r + player.r * 0.8) * (eb.r + player.r * 0.8)) {
@@ -1148,16 +1578,28 @@
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.ellipse(b.x, b.y, 9, 15, Math.atan2(b.vy, b.vx) + Math.PI / 2, 0, 7); ctx.fill();
     }
-    // enemy ice bullets
+    // enemy bullets (color/shape per boss)
     for (i = 0; i < ebullets.length; i++) {
       var eb = ebullets[i];
-      ctx.save(); ctx.translate(eb.x, eb.y); ctx.rotate(time * 6 + i);
-      ctx.fillStyle = "#aee2ff";
-      ctx.beginPath();
-      ctx.moveTo(0, -11); ctx.lineTo(5, 0); ctx.lineTo(0, 11); ctx.lineTo(-5, 0);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, 7); ctx.fill();
+      ctx.save(); ctx.translate(eb.x, eb.y);
+      if (eb.shape === "shard") {
+        ctx.rotate(time * 6 + i);
+        ctx.fillStyle = eb.col || "#aee2ff";
+        ctx.beginPath();
+        ctx.moveTo(0, -eb.r - 3); ctx.lineTo(eb.r * 0.62, 0); ctx.lineTo(0, eb.r + 3); ctx.lineTo(-eb.r * 0.62, 0);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = eb.core || "#ffffff";
+        ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, 7); ctx.fill();
+      } else {
+        var bg2 = ctx.createRadialGradient(0, 0, 1, 0, 0, eb.r + 7);
+        bg2.addColorStop(0, eb.core || "#ffffff");
+        bg2.addColorStop(0.45, eb.col || "#aee2ff");
+        bg2.addColorStop(1, (eb.col || "#aee2ff") + "00");
+        ctx.fillStyle = bg2;
+        ctx.beginPath(); ctx.arc(0, 0, eb.r + 7, 0, 7); ctx.fill();
+        ctx.fillStyle = eb.core || "#ffffff";
+        ctx.beginPath(); ctx.arc(0, 0, eb.r * 0.42, 0, 7); ctx.fill();
+      }
       ctx.restore();
     }
     // meteors
